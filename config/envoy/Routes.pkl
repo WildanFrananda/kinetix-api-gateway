@@ -24,6 +24,18 @@ function pathMethodMatch(exactPath: String, method: String): Dynamic = new Dynam
   headers { methodHeader(method) }
 }
 
+function experimentHeader(value: String): Dynamic = new Dynamic {
+  name = "x-kinetix-experiment"
+  string_match {
+    exact = value
+  }
+}
+
+function prefixExperimentMatch(pathPrefix: String, experimentValue: String): Dynamic = new Dynamic {
+  prefix = pathPrefix
+  headers { experimentHeader(experimentValue) }
+}
+
 function regexMatch(pattern: String): Dynamic = new Dynamic {
   safe_regex { regex = pattern }
 }
@@ -194,6 +206,31 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
   when (!isPublic) {
     needsTlsRoute(new Dynamic { path = "/.well-known/security.txt" })
   }
+  when (isPublic) {
+    new Dynamic {
+      match = pathMethodMatch("/api/v1/edge/flags", "GET")
+      route = toCluster("edge_service")
+      typed_per_filter_config {
+        ["envoy.filters.http.jwt_authn"] = Filters.jwtOptionalPerRoute
+        ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute
+      }
+    }
+  }
+  when (!isPublic) {
+    needsTlsRoute(prefixMatch("/api/v1/edge/flags"))
+  }
+
+  when (!isPublic && !Params.identityCanaryHost.isEmpty) {
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/login", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/register", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/refresh", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/2fa/verify", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/2fa/passkey/options", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/auth/2fa/passkey/verify", "identity=canary"), toCluster("identity_service_canary"))
+    publicRoute(false, prefixExperimentMatch("/api/v1/couriers/register", "identity=canary"), toCluster("identity_service_canary"))
+    jwtRoute(false, prefixExperimentMatch("/api/v1/auth", "identity=canary"), toCluster("identity_service_canary"))
+    jwtRoute(false, prefixExperimentMatch("/api/v1/couriers", "identity=canary"), toCluster("identity_service_canary"))
+  }
 
   staffJwtRoute(isPublic, prefixMatch("/api/v1/sellers/applications"), toCluster("identity_service"))
   staffJwtRoute(isPublic, prefixMatch("/api/v1/couriers/applications"), toCluster(if (isPublic) "edge_service" else "identity_service"))
@@ -244,6 +281,11 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
 
   publicRoute(isPublic, prefixMatch("/api/v1/pricing"), toClusterRewrite("pricing_service", "/api/v1"))
 
+  when (!isPublic && !Params.orderCanaryHost.isEmpty) {
+    jwtRoute(false, prefixExperimentMatch("/api/v1/cart", "order=canary"), toCluster("order_service_canary"))
+    jwtRoute(false, prefixExperimentMatch("/api/v1/orders", "order=canary"), toCluster("order_service_canary"))
+  }
+
   staffJwtRoute(isPublic, regexMatch("^/api/v1/orders/(?i)search.*$"), toCluster(if (isPublic) "edge_service" else "order_service"))
   staffJwtRoute(isPublic, regexMatch("^/api/v1/orders/(?i)sagas.*$"), toCluster(if (isPublic) "edge_service" else "order_service"))
   staffJwtRoute(isPublic, regexMatch("^/api/v1/orders/(?i)returns/needs-attention.*$"), toCluster(if (isPublic) "edge_service" else "order_service"))
@@ -255,6 +297,9 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
   publicRoute(isPublic, prefixMatch("/api/v1/reviews"), toCluster("review_service"))
 
   apiRoute(isPublic, pathMethodMatch("/api/v1/payment/gateway/midtrans/notifications", "POST"), toCluster(if (isPublic) "edge_service" else "payment_service"), false, false, Filters.midtransRateLimitPerRoute)
+  when (!isPublic && !Params.paymentCanaryHost.isEmpty) {
+    jwtRoute(false, prefixExperimentMatch("/api/v1/payment", "payment=canary"), toCluster("payment_service_canary"))
+  }
   jwtRoute(isPublic, prefixMatch("/api/v1/payment"), toCluster(if (isPublic) "edge_service" else "payment_service"))
 
   jwtRoute(isPublic, prefixMethodMatch("/api/v1/proofs/registrations", "GET"), toCluster("notary_service"))

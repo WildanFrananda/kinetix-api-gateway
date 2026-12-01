@@ -37,10 +37,14 @@ UPSTREAMS=(
   kinetix-object-store
   kinetix-edge-service
   kinetix-backoffice
+  kinetix-order-canary
+  kinetix-payment-canary
+  kinetix-identity-canary
 )
 UPSTREAM_PORTS="0.0.0.0:5000, 0.0.0.0:8000, 0.0.0.0:8088, 0.0.0.0:3000, 0.0.0.0:4000, 0.0.0.0:6000"
 UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:8001, 0.0.0.0:8002, 0.0.0.0:8003, 0.0.0.0:8010, 0.0.0.0:8004"
 UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:8012, 0.0.0.0:9000, 0.0.0.0:8080"
+UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:15000, 0.0.0.0:18001, 0.0.0.0:18003"
 
 work="$(mktemp -d /tmp/kx-envoy-conformance-XXXXXX)"
 chmod 0755 "$work"
@@ -86,6 +90,9 @@ docker run --rm \
   -p sellerHost="$SELLER_NAME" \
   -p backofficeOnionHost="$ONION_NAME" \
   -p storageHost="$STORAGE_HOST" \
+  -p orderCanaryHost="kinetix-order-canary:18001" \
+  -p paymentCanaryHost="kinetix-payment-canary:18003" \
+  -p identityCanaryHost="kinetix-identity-canary:15000" \
   -p backofficeOnionTlsCertFile="$work/onion.pem" \
   -p backofficeOnionTlsKeyFile="$work/onion.key" \
   -p backofficeTlsCertFile="$work/backoffice.pem" \
