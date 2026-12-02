@@ -33,10 +33,14 @@ UPSTREAMS=(
   kinetix-object-store
   kinetix-edge-service
   kinetix-backoffice
+  kinetix-order-canary
+  kinetix-payment-canary
+  kinetix-identity-canary
 )
 UPSTREAM_PORTS="0.0.0.0:5000, 0.0.0.0:8000, 0.0.0.0:8088, 0.0.0.0:3000, 0.0.0.0:4000, 0.0.0.0:6000"
 UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:8001, 0.0.0.0:8002, 0.0.0.0:8003, 0.0.0.0:8010, 0.0.0.0:8004"
 UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:8012, 0.0.0.0:9000, 0.0.0.0:8080"
+UPSTREAM_PORTS="$UPSTREAM_PORTS, 0.0.0.0:15000, 0.0.0.0:18001, 0.0.0.0:18003"
 
 work="$(mktemp -d)"
 chmod 0755 "$work"
@@ -267,6 +271,9 @@ docker run -d --name "$RUN-gateway" \
   -e KINETIX_SELLER_HOST="$SELLER_NAME" \
   -e KINETIX_BACKOFFICE_ONION_HOST="$ONION_NAME" \
   -e KINETIX_STORAGE_HOST="$STORAGE_HOST" \
+  -e KINETIX_ORDER_CANARY_HOST="kinetix-order-canary:18001" \
+  -e KINETIX_PAYMENT_CANARY_HOST="kinetix-payment-canary:18003" \
+  -e KINETIX_IDENTITY_CANARY_HOST="kinetix-identity-canary:15000" \
   -e KINETIX_GATEWAY_TLS_CERT_B64="$tls_cert" \
   -e KINETIX_GATEWAY_TLS_KEY_B64="$tls_key" \
   -e KINETIX_BACKOFFICE_ONION_TLS_CERT_B64="$onion_cert" \
@@ -374,6 +381,9 @@ if docker run --rm \
   -e KINETIX_SELLER_HOST="$SELLER_NAME" \
   -e KINETIX_BACKOFFICE_ONION_HOST="$ONION_NAME" \
   -e KINETIX_STORAGE_HOST="$STORAGE_HOST" \
+  -e KINETIX_ORDER_CANARY_HOST="kinetix-order-canary:18001" \
+  -e KINETIX_PAYMENT_CANARY_HOST="kinetix-payment-canary:18003" \
+  -e KINETIX_IDENTITY_CANARY_HOST="kinetix-identity-canary:15000" \
   -e KINETIX_GATEWAY_TLS_CERT_FILE=/etc/kinetix/tls/fullchain.pem \
   -e KINETIX_GATEWAY_TLS_KEY_FILE=/etc/kinetix/tls/privkey.pem \
   -e KINETIX_BACKOFFICE_ONION_TLS_CERT_B64="$onion_cert" \

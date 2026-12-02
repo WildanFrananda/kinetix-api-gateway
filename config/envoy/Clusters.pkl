@@ -76,4 +76,25 @@ all: Dynamic = new Dynamic {
   when (!Params.storageHost.isEmpty) {
     cluster("storage_service", "kinetix-object-store", 9000)
   }
+  when (!Params.orderCanaryHost.isEmpty) {
+    cluster(
+      "order_service_canary",
+      Params.canaryHostOf(Params.orderCanaryHost),
+      Params.canaryPortOf(Params.orderCanaryHost, 8001)
+    )
+  }
+  when (!Params.paymentCanaryHost.isEmpty) {
+    cluster(
+      "payment_service_canary",
+      Params.canaryHostOf(Params.paymentCanaryHost),
+      Params.canaryPortOf(Params.paymentCanaryHost, 8003)
+    )
+  }
+  when (!Params.identityCanaryHost.isEmpty) {
+    cluster(
+      "identity_service_canary",
+      Params.canaryHostOf(Params.identityCanaryHost),
+      Params.canaryPortOf(Params.identityCanaryHost, 5000)
+    )
+  }
 }

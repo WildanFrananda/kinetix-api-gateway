@@ -555,6 +555,21 @@ edge_cases() {
   fi
   target https "$API_HOST" 8443
 
+  reaches GET /api/v1/edge/flags none 8080 /api/v1/edge/flags
+  reaches GET /api/v1/edge/flags token 8080 /api/v1/edge/flags
+  call GET /api/v1/edge/flags none -H "Authorization: Bearer invalid.token.here"
+  if [ "$status" = 401 ]; then
+    ok "GET /api/v1/edge/flags with forged bearer -> 401 from jwt_authn"
+  else
+    bad "GET /api/v1/edge/flags with forged bearer -> $status $(head -c 200 /tmp/body)"
+  fi
+  call GET /api/v1/orders/ORD-1 token -H "X-Kinetix-Experiment: order=canary"
+  if [ "$status" = 200 ] && [ "$(echoed)" = "8080 GET /api/v1/orders/ORD-1" ]; then
+    ok "https GET /api/v1/orders/ORD-1 with spoofed canary header -> :8080 edge_service (never bypasses edge)"
+  else
+    bad "https GET /api/v1/orders/ORD-1 with spoofed canary header -> $status $(echoed)"
+  fi
+
   call OPTIONS /api/v1/products none \
     -H "Origin: $BROWSER_ORIGIN" \
     -H "Access-Control-Request-Method: POST" \
@@ -684,6 +699,21 @@ ROUTES
 
 browser_apps() {
   target https "$API_HOST" 8443
+
+  reaches GET /api/v1/edge/flags none 8080 /api/v1/edge/flags
+  reaches GET /api/v1/edge/flags token 8080 /api/v1/edge/flags
+  call GET /api/v1/edge/flags none -H "Authorization: Bearer invalid.token.here"
+  if [ "$status" = 401 ]; then
+    ok "GET /api/v1/edge/flags with forged bearer -> 401 from jwt_authn"
+  else
+    bad "GET /api/v1/edge/flags with forged bearer -> $status $(head -c 200 /tmp/body)"
+  fi
+  call GET /api/v1/orders/ORD-1 token -H "X-Kinetix-Experiment: order=canary"
+  if [ "$status" = 200 ] && [ "$(echoed)" = "8080 GET /api/v1/orders/ORD-1" ]; then
+    ok "https GET /api/v1/orders/ORD-1 with spoofed canary header -> :8080 edge_service (never bypasses edge)"
+  else
+    bad "https GET /api/v1/orders/ORD-1 with spoofed canary header -> $status $(echoed)"
+  fi
   call GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383"
   if [ "$status" = 404 ] && [ "$(message)" = "no Route matched with those values" ] && [ -z "$(header x-echo-host)" ]; then
     ok "$API_HOST /tiles/basemap.pmtiles -> gateway's 404: the map tiles are on the backoffice's faces only"
@@ -826,6 +856,7 @@ plaintext_twins() {
   done < /tmp/socket_table
   needs_tls GET /health none
   needs_tls GET /.well-known/security.txt none
+  needs_tls GET /api/v1/edge/flags none
 
   for name in "$API_HOST" "$STORAGE_HOST" "$BACKOFFICE_NAME" "$SELLER_NAME"; do
     target http "$name" 8000
@@ -852,6 +883,20 @@ plaintext_twins() {
   else
     bad "plaintext /bff/session on the internal host -> $status $(head -c 200 /tmp/body)"
   fi
+
+  reaches_canary() {
+    method="$1"; path="$2"; exp_val="$3"; canary_port="$4"
+    call "$method" "$path" token -H "X-Kinetix-Experiment: $exp_val"
+    if [ "$status" = 200 ] && [ "$(echoed)" = "$canary_port $method $path" ]; then
+      ok "http $method $path ($exp_val) -> canary :$canary_port"
+    else
+      bad "http $method $path ($exp_val) -> $status $(echoed) (wanted :$canary_port $method $path)"
+    fi
+  }
+  reaches_canary GET /api/v1/orders/ORD-1 order=canary 18001
+  reaches_canary GET /api/v1/cart order=canary 18001
+  reaches_canary GET /api/v1/payment/wallet/customer payment=canary 18003
+  reaches_canary GET /api/v1/couriers/applications identity=canary 15000
 
   call GET /api/v1/products none -H "X-Forwarded-For: 198.51.100.23" -H "X-Request-Id: probe-forwarded-1"
   got="$(jq -r '"\(.request.headers["x-forwarded-for"])|\(.request.headers["x-real-ip"])|\(.request.headers["x-request-id"])|\(.request.headers["x-forwarded-proto"])"' /tmp/body 2>/dev/null)"

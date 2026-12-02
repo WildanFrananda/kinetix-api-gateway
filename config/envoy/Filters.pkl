@@ -52,6 +52,11 @@ jwtPerRoute: Dynamic = new Dynamic {
   requirement_name = "identity_provider"
 }
 
+jwtOptionalPerRoute: Dynamic = new Dynamic {
+  ["@type"] = "type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.PerRouteConfig"
+  requirement_name = "optional_identity_provider"
+}
+
 function rateLimitPerRoute(minuteRate: Int): Dynamic = new Dynamic {
   ["@type"] = "type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit"
   stat_prefix = "http_local_rate_limiter"
@@ -240,6 +245,14 @@ jwtAuthnFilter: Dynamic = new Dynamic {
     requirement_map {
       ["identity_provider"] {
         provider_name = "identity_provider"
+      }
+      ["optional_identity_provider"] {
+        requires_any {
+          requirements {
+            new Dynamic { provider_name = "identity_provider" }
+            new Dynamic { allow_missing {} }
+          }
+        }
       }
     }
   }

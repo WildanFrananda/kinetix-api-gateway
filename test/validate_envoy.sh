@@ -61,12 +61,26 @@ render_envoy() {
     -p backofficeTlsCertFile="$TMP_DIR/backoffice.pem" \
     -p backofficeTlsKeyFile="$TMP_DIR/backoffice.key" \
     $storage_arg \
+    ${ORDER_CANARY_ARG:-} \
+    ${PAYMENT_CANARY_ARG:-} \
+    ${IDENTITY_CANARY_ARG:-} \
     -f yaml \
     -o "$out_file" \
     "$HERE/config/envoy.pkl"
 }
 
-echo "==> Rendering Envoy configuration with storage..."
+echo "==> Rendering base Envoy configuration (no optional canary clusters)..."
+render_envoy "$STORAGE_HOST" "$TMP_DIR/envoy-base.yaml"
+if grep -q "order_service_canary" "$TMP_DIR/envoy-base.yaml"; then
+  bad "Base config unexpectedly rendered canary clusters"
+else
+  ok "Base config omits canary clusters when canary hosts are unset"
+fi
+
+echo "==> Rendering Envoy configuration with storage and canary clusters..."
+ORDER_CANARY_ARG="-p orderCanaryHost=kinetix-order-canary:8001"
+PAYMENT_CANARY_ARG="-p paymentCanaryHost=kinetix-payment-canary:8003"
+IDENTITY_CANARY_ARG="-p identityCanaryHost=kinetix-identity-canary:5000"
 render_envoy "$STORAGE_HOST" "$TMP_DIR/envoy-full.yaml"
 ok "Pkl evaluation succeeded (rendered $(wc -l < "$TMP_DIR/envoy-full.yaml") lines)"
 
@@ -91,6 +105,9 @@ expected_clusters=(
   "seal_service"
   "notification_service"
   "storage_service"
+  "order_service_canary"
+  "payment_service_canary"
+  "identity_service_canary"
 )
 
 for cluster in "${expected_clusters[@]}"; do
@@ -145,6 +162,12 @@ if grep -q "Contact: https://github.com/WildanFrananda" "$TMP_DIR/envoy-full.yam
   ok "security.txt direct response is present"
 else
   bad "security.txt direct response is missing"
+fi
+
+if grep -q "optional_identity_provider" "$TMP_DIR/envoy-full.yaml" && grep -q "/api/v1/edge/flags" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Optional JWT route for GET /api/v1/edge/flags is present"
+else
+  bad "Optional JWT route for GET /api/v1/edge/flags is missing"
 fi
 
 if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
@@ -215,6 +238,13 @@ refuses "invalid onion host (not .onion)" \
   -p backofficeHost="$BACKOFFICE_HOST" \
   -p sellerHost="$SELLER_HOST" \
   -p backofficeOnionHost="invalid-onion-domain.com"
+
+refuses "invalid canary host" \
+  -p staffRanges="10.8.0.0/24" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p orderCanaryHost="http://kinetix-order-canary"
 
 echo ""
 echo "Summary: $pass passed, $fail failed."

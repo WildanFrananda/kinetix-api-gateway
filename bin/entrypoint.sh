@@ -165,6 +165,9 @@ pkl eval \
   -p jwtIssuer="$KINETIX_JWT_ISSUER" \
   -p corsOrigins="$KINETIX_GATEWAY_CORS_ORIGINS" \
   -p storageHost="${KINETIX_STORAGE_HOST:-}" \
+  -p orderCanaryHost="${KINETIX_ORDER_CANARY_HOST:-}" \
+  -p paymentCanaryHost="${KINETIX_PAYMENT_CANARY_HOST:-}" \
+  -p identityCanaryHost="${KINETIX_IDENTITY_CANARY_HOST:-}" \
   -p staffRanges="$KINETIX_GATEWAY_STAFF_RANGES" \
   -p publicApiHost="$KINETIX_PUBLIC_API_HOST" \
   -p backofficeHost="$KINETIX_BACKOFFICE_HOST" \
