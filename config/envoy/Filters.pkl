@@ -97,7 +97,7 @@ corsPolicy: Dynamic = new Dynamic {
     else new Dynamic { exact = origin }
   )
   allow_methods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-  allow_headers = "Accept, Authorization, Content-Type, Idempotency-Key, X-Request-Id, X-Requested-With, X-Kinetix-Client, X-Firebase-AppCheck"
+  allow_headers = "Accept, Authorization, Content-Type, Idempotency-Key, X-Request-Id, X-Requested-With, X-Kinetix-Client, X-Firebase-AppCheck, X-Turnstile-Token"
   expose_headers = "X-Request-Id, Allow, Idempotent-Replayed, Location, Retry-After"
   max_age = "3600"
   allow_credentials = false
