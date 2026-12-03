@@ -557,6 +557,13 @@ edge_cases() {
 
   reaches GET /api/v1/edge/flags none 8080 /api/v1/edge/flags
   reaches GET /api/v1/edge/flags token 8080 /api/v1/edge/flags
+  reaches GET /api/v1/edge/waiting-room token 8080 /api/v1/edge/waiting-room
+  call GET /api/v1/edge/waiting-room none
+  if [ "$status" = 401 ]; then
+    ok "GET /api/v1/edge/waiting-room without token -> 401 from jwt_authn"
+  else
+    bad "GET /api/v1/edge/waiting-room without token -> $status $(head -c 200 /tmp/body)"
+  fi
   call GET /api/v1/edge/flags none -H "Authorization: Bearer invalid.token.here"
   if [ "$status" = 401 ]; then
     ok "GET /api/v1/edge/flags with forged bearer -> 401 from jwt_authn"
@@ -573,11 +580,11 @@ edge_cases() {
   call OPTIONS /api/v1/products none \
     -H "Origin: $BROWSER_ORIGIN" \
     -H "Access-Control-Request-Method: POST" \
-    -H "Access-Control-Request-Headers: authorization,x-kinetix-client,x-firebase-appcheck"
+    -H "Access-Control-Request-Headers: authorization,x-kinetix-client,x-firebase-appcheck,x-turnstile-token"
   allowed="$(header access-control-allow-headers)"
   case "$status,$allowed" in
-    200,*X-Kinetix-Client*X-Firebase-AppCheck*)
-      ok "a CORS preflight is allowed X-Kinetix-Client and X-Firebase-AppCheck ($allowed)" ;;
+    200,*X-Kinetix-Client*X-Firebase-AppCheck*X-Turnstile-Token*)
+      ok "a CORS preflight is allowed X-Kinetix-Client, X-Firebase-AppCheck and X-Turnstile-Token ($allowed)" ;;
     *)
       bad "CORS preflight -> $status, Access-Control-Allow-Headers: $allowed" ;;
   esac
@@ -702,6 +709,13 @@ browser_apps() {
 
   reaches GET /api/v1/edge/flags none 8080 /api/v1/edge/flags
   reaches GET /api/v1/edge/flags token 8080 /api/v1/edge/flags
+  reaches GET /api/v1/edge/waiting-room token 8080 /api/v1/edge/waiting-room
+  call GET /api/v1/edge/waiting-room none
+  if [ "$status" = 401 ]; then
+    ok "GET /api/v1/edge/waiting-room without token -> 401 from jwt_authn"
+  else
+    bad "GET /api/v1/edge/waiting-room without token -> $status $(head -c 200 /tmp/body)"
+  fi
   call GET /api/v1/edge/flags none -H "Authorization: Bearer invalid.token.here"
   if [ "$status" = 401 ]; then
     ok "GET /api/v1/edge/flags with forged bearer -> 401 from jwt_authn"
@@ -857,6 +871,7 @@ plaintext_twins() {
   needs_tls GET /health none
   needs_tls GET /.well-known/security.txt none
   needs_tls GET /api/v1/edge/flags none
+  needs_tls GET /api/v1/edge/waiting-room none
 
   for name in "$API_HOST" "$STORAGE_HOST" "$BACKOFFICE_NAME" "$SELLER_NAME"; do
     target http "$name" 8000

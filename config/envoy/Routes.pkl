@@ -215,9 +215,11 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
         ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute
       }
     }
+    jwtRoute(true, pathMethodMatch("/api/v1/edge/waiting-room", "GET"), toCluster("edge_service"))
   }
   when (!isPublic) {
     needsTlsRoute(prefixMatch("/api/v1/edge/flags"))
+    needsTlsRoute(prefixMatch("/api/v1/edge/waiting-room"))
   }
 
   when (!isPublic && !Params.identityCanaryHost.isEmpty) {

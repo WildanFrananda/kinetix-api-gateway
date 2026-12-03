@@ -170,6 +170,12 @@ else
   bad "Optional JWT route for GET /api/v1/edge/flags is missing"
 fi
 
+if grep -q "/api/v1/edge/waiting-room" "$TMP_DIR/envoy-full.yaml" && grep -q "X-Turnstile-Token" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Waiting room route and X-Turnstile-Token CORS header are present"
+else
+  bad "Waiting room route or X-Turnstile-Token CORS header is missing"
+fi
+
 if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
   ok "WebSocket upgrade configs are present"
 else
