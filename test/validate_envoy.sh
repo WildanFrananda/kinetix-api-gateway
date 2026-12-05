@@ -176,6 +176,12 @@ else
   bad "Waiting room route or X-Turnstile-Token CORS header is missing"
 fi
 
+if grep -q "/api/v1/edge/turnstile/challenge" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Hosted Turnstile challenge route is present"
+else
+  bad "Hosted Turnstile challenge route is missing"
+fi
+
 if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
   ok "WebSocket upgrade configs are present"
 else
