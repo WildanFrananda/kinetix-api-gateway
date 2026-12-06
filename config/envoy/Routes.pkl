@@ -344,7 +344,7 @@ backofficeVhost: Dynamic = new Dynamic {
       }
       typed_per_filter_config {
         ["envoy.filters.http.rbac"] = Filters.staffGatePerRoute
-        ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute
+        ["envoy.filters.http.local_ratelimit"] = Filters.backofficeBffRateLimitPerRoute
       }
     }
     new Dynamic {
@@ -356,6 +356,28 @@ backofficeVhost: Dynamic = new Dynamic {
       typed_per_filter_config {
         ["envoy.filters.http.rbac"] = Filters.staffGatePerRoute
         ["envoy.filters.http.local_ratelimit"] = Filters.mapTileRateLimitPerRoute
+      }
+    }
+    new Dynamic {
+      match { prefix = "/assets/" }
+      route {
+        cluster = "backoffice_app"
+        host_rewrite_literal = "kinetix-backoffice:8080"
+      }
+      typed_per_filter_config {
+        ["envoy.filters.http.rbac"] = Filters.staffGatePerRoute
+        ["envoy.filters.http.local_ratelimit"] = Filters.staticAssetRateLimitPerRoute
+      }
+    }
+    new Dynamic {
+      match { prefix = "/map/" }
+      route {
+        cluster = "backoffice_app"
+        host_rewrite_literal = "kinetix-backoffice:8080"
+      }
+      typed_per_filter_config {
+        ["envoy.filters.http.rbac"] = Filters.staffGatePerRoute
+        ["envoy.filters.http.local_ratelimit"] = Filters.staticAssetRateLimitPerRoute
       }
     }
     new Dynamic {
@@ -414,7 +436,7 @@ onionVhost: Dynamic = new Dynamic {
         cluster = "edge_service"
         timeout { seconds = Params.idleSocketTimeout }
       }
-      typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute }
+      typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.backofficeBffRateLimitPerRoute }
     }
     new Dynamic {
       match {
@@ -426,6 +448,28 @@ onionVhost: Dynamic = new Dynamic {
         host_rewrite_literal = "kinetix-backoffice:8080"
       }
       typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.mapTileRateLimitPerRoute }
+    }
+    new Dynamic {
+      match {
+        prefix = "/assets/"
+        headers { onionAuthorityHeader }
+      }
+      route {
+        cluster = "backoffice_app"
+        host_rewrite_literal = "kinetix-backoffice:8080"
+      }
+      typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.staticAssetRateLimitPerRoute }
+    }
+    new Dynamic {
+      match {
+        prefix = "/map/"
+        headers { onionAuthorityHeader }
+      }
+      route {
+        cluster = "backoffice_app"
+        host_rewrite_literal = "kinetix-backoffice:8080"
+      }
+      typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.staticAssetRateLimitPerRoute }
     }
     new Dynamic {
       match {

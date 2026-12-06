@@ -182,6 +182,12 @@ else
   bad "Hosted Turnstile challenge route is missing"
 fi
 
+if grep -q "prefix: /assets/" "$TMP_DIR/envoy-full.yaml" && grep -q "prefix: /map/" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Backoffice static asset routes (/assets/ and /map/) are present"
+else
+  bad "Backoffice static asset routes (/assets/ or /map/) are missing"
+fi
+
 if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
   ok "WebSocket upgrade configs are present"
 else
