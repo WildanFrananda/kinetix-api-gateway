@@ -13,6 +13,8 @@ ARCHIVE=/work/app/tiles/basemap.pmtiles
 ARCHIVE_SIZE="$(wc -c < "$ARCHIVE" | tr -d ' ')"
 MANIFEST=/work/app/tiles/basemap.json
 TILE_LIMIT=1200
+ASSET_LIMIT=1200
+BACKOFFICE_BFF_LIMIT=600
 TILE_HOST=""
 pass=0
 fail=0
@@ -218,13 +220,17 @@ reaches_edge() {
   call "$method" "$path" none "$@"
   got="$(jq -r '"\(.request.port) \(.request.method) \(.request.path) \(.request.headers.host)"' /tmp/body 2>/dev/null)"
   want="8080 $method $path $NAME:$PORT"
+  want_limit=100
+  if [ "$NAME" = "$BACKOFFICE_NAME" ]; then
+    want_limit="$BACKOFFICE_BFF_LIMIT"
+  fi
   if [ "$status" = 200 ] \
     && [ "$got" = "$want" ] \
-    && [ "$(header x-ratelimit-limit-minute)" = 100 ] \
+    && [ "$(header x-ratelimit-limit-minute)" = "$want_limit" ] \
     && [ -z "$(header access-control-allow-origin)" ]; then
-    ok "$NAME $method $path -> the edge :8080 with Host $NAME:$PORT, the per-address limit, no CORS"
+    ok "$NAME $method $path -> the edge :8080 with Host $NAME:$PORT, limit $want_limit, no CORS"
   else
-    bad "$NAME $method $path -> $status '$got' limit '$(header x-ratelimit-limit-minute)' acao '$(header access-control-allow-origin)' (wanted '$want')"
+    bad "$NAME $method $path -> $status '$got' limit '$(header x-ratelimit-limit-minute)' acao '$(header access-control-allow-origin)' (wanted '$want' limit $want_limit)"
   fi
 }
 
@@ -354,17 +360,54 @@ tile_burst() {
   fi
 }
 
+static_asset_limit() {
+  if [ -n "$TILE_HOST" ]; then
+    reaches_app GET "$1" none -H "Host: $TILE_HOST"
+  else
+    reaches_app GET "$1" none
+  fi
+
+  if [ "$(header x-ratelimit-limit-minute)" = "$ASSET_LIMIT" ]; then
+    ok "$NAME:$PORT GET $1 -> static asset limit of $ASSET_LIMIT"
+  else
+    bad "$NAME:$PORT GET $1 -> limit '$(header x-ratelimit-limit-minute)' (wanted static asset limit $ASSET_LIMIT)"
+  fi
+}
+
+asset_burst() {
+  limited=0
+  attempt=0
+  while [ "$attempt" -lt 150 ]; do
+    if [ -n "$TILE_HOST" ]; then
+      call GET /assets/index.js none -H "Host: $TILE_HOST"
+    else
+      call GET /assets/index.js none
+    fi
+    [ "$status" = 200 ] || limited=$((limited + 1))
+    attempt=$((attempt + 1))
+  done
+
+  if [ "$limited" -eq 0 ] && [ "$(header x-ratelimit-limit-minute)" = "$ASSET_LIMIT" ]; then
+    ok "$NAME:$PORT 150 static asset requests in a burst -> all 200 ($(header x-ratelimit-remaining-minute) of $ASSET_LIMIT left this minute), past the app route's 100"
+  else
+    bad "$NAME:$PORT $limited of 150 static asset requests in a burst were not 200 (limit '$(header x-ratelimit-limit-minute)')"
+  fi
+}
+
 serves_tiles() {
   range_reaches_app 0 16383
   range_reaches_app 40000 40999
   conditionals_reach_app
   manifest_reaches_app
-  for spelling in /tiles /TILES/basemap.pmtiles /tiles/../assets/index.js /tiles/%2e%2e/assets/index.js; do
+  for spelling in /tiles /TILES/basemap.pmtiles /tiles/../index.html /tiles/%2e%2e/index.html /assets /map /assets/../index.html; do
     app_route_not_tiles "$spelling"
   done
 
+  static_asset_limit /assets/index.js
+  static_asset_limit /map/style.json
   tile_burst
-  app_route_not_tiles /assets/index.js
+  asset_burst
+  app_route_not_tiles /index.html
 }
 
 admin_table() {
@@ -762,6 +805,8 @@ browser_apps() {
       refused GET /tiles/basemap.json none
       refused GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383" -H "X-Forwarded-For: $STAFF_ADDRESS"
       refused GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383" -H "X-Real-IP: $STAFF_ADDRESS"
+      refused GET /assets/index.js none
+      refused GET /map/style.json none
 
       upper="$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')"
       call GET /bff/session none -H "Host: $upper:8443"
@@ -954,11 +999,11 @@ reaches_onion_edge() {
   want="8080 $method $path $ONION_NAME https"
   if [ "$status" = 200 ] \
     && [ "$got" = "$want" ] \
-    && [ "$(header x-ratelimit-limit-minute)" = 100 ] \
+    && [ "$(header x-ratelimit-limit-minute)" = "$BACKOFFICE_BFF_LIMIT" ] \
     && [ -z "$(header access-control-allow-origin)" ]; then
-    ok "onion https:8444 $method $path -> the edge :8080 with the onion Host kept, X-Forwarded-Proto https, the per-address limit, no CORS, no staff gate"
+    ok "onion https:8444 $method $path -> the edge :8080 with the onion Host kept, X-Forwarded-Proto https, limit $BACKOFFICE_BFF_LIMIT, no CORS, no staff gate"
   else
-    bad "onion https:8444 $method $path -> $status '$got' limit '$(header x-ratelimit-limit-minute)' acao '$(header access-control-allow-origin)' (wanted '$want')"
+    bad "onion https:8444 $method $path -> $status '$got' limit '$(header x-ratelimit-limit-minute)' acao '$(header access-control-allow-origin)' (wanted '$want' limit $BACKOFFICE_BFF_LIMIT)"
   fi
 }
 
@@ -1008,11 +1053,25 @@ onion_face() {
     reaches_app "$method" "$path" "$auth" -H "Host: $ONION_NAME"
   done < /tmp/unrouted_table
 
-  call GET /assets/index.js none -H "Host: $ONION_NAME"
+  call GET / none -H "Host: $ONION_NAME"
   if [ "$status" = 200 ] && [ "$(header x-ratelimit-limit-minute)" = 100 ]; then
     ok "onion app route carries its own per-address limit"
   else
+    bad "onion / -> $status limit '$(header x-ratelimit-limit-minute)'"
+  fi
+
+  call GET /assets/index.js none -H "Host: $ONION_NAME"
+  if [ "$status" = 200 ] && [ "$(header x-ratelimit-limit-minute)" = "$ASSET_LIMIT" ]; then
+    ok "onion /assets/ route carries its own static asset limit ($ASSET_LIMIT)"
+  else
     bad "onion /assets/index.js -> $status limit '$(header x-ratelimit-limit-minute)'"
+  fi
+
+  call GET /map/style.json none -H "Host: $ONION_NAME"
+  if [ "$status" = 200 ] && [ "$(header x-ratelimit-limit-minute)" = "$ASSET_LIMIT" ]; then
+    ok "onion /map/ route carries its own static asset limit ($ASSET_LIMIT)"
+  else
+    bad "onion /map/style.json -> $status limit '$(header x-ratelimit-limit-minute)'"
   fi
 
   TILE_HOST="$ONION_NAME"
