@@ -1,6 +1,6 @@
 # 🛡️ Kinetix API Gateway (`kinetix-api-gateway`)
 
-The **Kinetix API Gateway** is the single entry point for all external client REST and WebSocket traffic into the **Kinetix Real-Time E-Commerce & Fulfillment Ecosystem**. Built on **Envoy Proxy** (`envoyproxy/envoy:v1.31-latest`, pinned by digest) with a declarative configuration rendered from **Apple Pkl** (`config/envoy.pkl`).
+The **Kinetix API Gateway** is the single entry point for all external client REST and WebSocket traffic into the **Kinetix Real-Time E-Commerce & Fulfillment Ecosystem**. Built on **Envoy Proxy** (`envoyproxy/envoy:v1.40.2`, pinned by digest) with a declarative configuration rendered from **Apple Pkl** (`config/envoy.pkl`). Every TLS listener offers hybrid Post-Quantum key exchange explicitly (`X25519MLKEM768`, falling back to `X25519`, `P-256` and `P-384`), TLS 1.2 minimum.
 
 ---
 

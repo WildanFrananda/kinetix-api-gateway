@@ -12,17 +12,6 @@ admin: Dynamic = new Dynamic {
   }
 }
 
-layered_runtime: Dynamic = new Dynamic {
-  layers {
-    new Dynamic {
-      name = "static_layer_0"
-      static_layer {
-        ["envoy.reloadable_features.check_switch_protocol_websocket_handshake"] = false
-      }
-    }
-  }
-}
-
 static_resources: Dynamic = new Dynamic {
   clusters = Clusters.all
   listeners = Listeners.all

@@ -3,6 +3,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKL_BIN="${PKL_BIN:-$(which pkl 2>/dev/null || echo "/opt/homebrew/bin/pkl")}"
+ENVOY_IMAGE="${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb}"
 
 if [ ! -x "$PKL_BIN" ]; then
   echo "Error: pkl executable not found. Install pkl or set PKL_BIN." >&2
@@ -194,7 +195,41 @@ else
   bad "WebSocket upgrade configs are missing"
 fi
 
-echo "==> Validating configuration with Envoy v1.31..."
+echo "==> Asserting post-quantum hybrid TLS parameters..."
+curve_pattern() {
+  printf '^[[:space:]]*-[[:space:]]*["'"'"']?%s["'"'"']?[[:space:]]*$' "$1"
+}
+
+if grep -qE '^[[:space:]]*tls_minimum_protocol_version:[[:space:]]*"?TLSv1_2"?[[:space:]]*$' "$TMP_DIR/envoy-full.yaml" \
+  && grep -qE '^[[:space:]]*tls_maximum_protocol_version:[[:space:]]*"?TLSv1_3"?[[:space:]]*$' "$TMP_DIR/envoy-full.yaml"; then
+  ok "TLS protocol range is TLSv1_2 to TLSv1_3"
+else
+  bad "TLS protocol range TLSv1_2 to TLSv1_3 is missing"
+fi
+
+for curve in X25519MLKEM768 X25519 P-256 P-384; do
+  if grep -qE "$(curve_pattern "$curve")" "$TMP_DIR/envoy-full.yaml"; then
+    ok "ECDH curve '$curve' is configured"
+  else
+    bad "ECDH curve '$curve' is missing"
+  fi
+done
+
+tls_contexts="$(grep -c 'DownstreamTlsContext' "$TMP_DIR/envoy-full.yaml" || true)"
+hybrid_contexts="$(grep -cE "$(curve_pattern X25519MLKEM768)" "$TMP_DIR/envoy-full.yaml" || true)"
+if [ "$tls_contexts" -gt 0 ] && [ "$tls_contexts" -eq "$hybrid_contexts" ]; then
+  ok "Every one of the $tls_contexts downstream TLS contexts offers X25519MLKEM768"
+else
+  bad "$hybrid_contexts of $tls_contexts downstream TLS contexts offer X25519MLKEM768"
+fi
+
+if grep -q "check_switch_protocol_websocket_handshake" "$TMP_DIR/envoy-full.yaml"; then
+  bad "Removed runtime flag check_switch_protocol_websocket_handshake is still rendered"
+else
+  ok "Removed runtime flag check_switch_protocol_websocket_handshake is absent"
+fi
+
+echo "==> Validating configuration with Envoy v1.40.2..."
 chmod -R a+rX "$TMP_DIR"
 if command -v envoy >/dev/null 2>&1; then
   if envoy_out=$(envoy --mode validate -c "$TMP_DIR/envoy-full.yaml" 2>&1); then
@@ -208,8 +243,8 @@ elif command -v docker >/dev/null 2>&1; then
     -v "$TMP_DIR/envoy-full.yaml:/etc/envoy/envoy.yaml:ro" \
     -v "$TMP_DIR/gateway-tls.crt:/etc/kinetix/tls/tls.crt:ro" \
     -v "$TMP_DIR/gateway-tls.key:/etc/kinetix/tls/tls.key:ro" \
-    envoyproxy/envoy:v1.31-latest envoy --mode validate -c /etc/envoy/envoy.yaml 2>&1); then
-    ok "Envoy v1.31 container validated envoy.yaml successfully"
+    "$ENVOY_IMAGE" envoy --mode validate -c /etc/envoy/envoy.yaml 2>&1); then
+    ok "Envoy v1.40.2 container validated envoy.yaml successfully"
   else
     bad "Envoy container validation failed:"
     printf '%s\n' "$docker_out" >&2

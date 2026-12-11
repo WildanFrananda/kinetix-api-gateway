@@ -417,7 +417,7 @@ storageVhost: Dynamic = new Dynamic {
     new Dynamic {
       match { prefix = "/" }
       route { cluster = "storage_service" }
-      per_request_buffer_limit_bytes = 16777216
+      request_body_buffer_limit = 16777216
       typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute }
     }
   }

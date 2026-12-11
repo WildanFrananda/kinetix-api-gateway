@@ -8,11 +8,18 @@ local websocketUpgradeConfig: Dynamic = new Dynamic {
   upgrade_type = "websocket"
 }
 
+local downstreamTlsParams: Dynamic = new Dynamic {
+  tls_minimum_protocol_version = "TLSv1_2"
+  tls_maximum_protocol_version = "TLSv1_3"
+  ecdh_curves = List("X25519MLKEM768", "X25519", "P-256", "P-384")
+}
+
 function inlineTlsTransportSocket(cert: String, key: String): Dynamic = new Dynamic {
   name = "envoy.transport_sockets.tls"
   typed_config {
     ["@type"] = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext"
     common_tls_context {
+      tls_params = downstreamTlsParams
       tls_certificates {
         new Dynamic {
           certificate_chain { inline_string = cert }
@@ -28,6 +35,7 @@ function fileTlsTransportSocket(certFile: String, keyFile: String): Dynamic = ne
   typed_config {
     ["@type"] = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext"
     common_tls_context {
+      tls_params = downstreamTlsParams
       tls_certificates {
         new Dynamic {
           certificate_chain { filename = certFile }
