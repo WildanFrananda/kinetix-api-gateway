@@ -4,7 +4,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 PKL_BIN="${PKL_BIN:-$(command -v pkl 2>/dev/null || echo "/opt/homebrew/bin/pkl")}"
-ENVOY_IMAGE="${ENVOY_IMAGE:-envoyproxy/envoy:v1.31-latest}"
+ENVOY_IMAGE="${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb}"
 ECHO_IMAGE="${ECHO_IMAGE:-openresty/openresty:1.31.1.1-5-alpine@sha256:646cdd1451ea0d465ee4a5aa42f146228f04101e318ede576f9f08a78d10423d}"
 
 RUN="kxenvoyprobe-$$"
@@ -181,6 +181,9 @@ for side in staff outside; do
   probe "$side" browser 24
   probe "$side" misdirected 25
 done
+
+echo "── Envoy post-quantum hybrid TLS"
+probe staff tls-pqc 21
 
 echo "── Envoy TLS, from the internal network (outside the staff range)"
 probe internal admin 21

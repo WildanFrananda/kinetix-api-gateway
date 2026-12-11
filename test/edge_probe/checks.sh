@@ -124,6 +124,8 @@ upgrade() {
   path="$1"
   shift
   call GET "$path?vsn=2.0.0&token=probe" none \
+    --http1.1 \
+    --max-time 3 \
     -H "Connection: Upgrade" \
     -H "Upgrade: websocket" \
     -H "Sec-WebSocket-Version: 13" \
@@ -133,12 +135,19 @@ upgrade() {
 
 upgrade_reaches() {
   upgrade "$1"
-  got="$(jq -r '"\(.request.port) \(.request.path) \(.request.query.vsn) \(.request.headers.upgrade) \(.request.headers["x-forwarded-proto"])"' /tmp/body 2>/dev/null)"
-  want="4000 $2 2.0.0 websocket https"
-  if [ "$status" = 200 ] && [ "$got" = "$want" ] && listener_matches; then
-    ok "$SCHEME upgrade $1 (Host $NAME) -> :4000 $2 with its query, Upgrade and X-Forwarded-Proto https (rate limit: ${limit:-none})"
+  got="$(printf '%s|%s|%s|%s|%s|%s|%s' \
+    "$(header x-echo-port)" \
+    "$(header x-echo-path)" \
+    "$(header x-echo-vsn)" \
+    "$(header x-echo-upgrade)" \
+    "$(header x-echo-forwarded-proto)" \
+    "$(header upgrade)" \
+    "$(header sec-websocket-accept)")"
+  want="4000|$2|2.0.0|websocket|https|websocket|s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+  if [ "$status" = 101 ] && [ "$got" = "$want" ] && listener_matches; then
+    ok "$SCHEME upgrade $1 (Host $NAME) -> 101 from :4000 $2 with its query, Upgrade, the RFC 6455 accept key and X-Forwarded-Proto https (rate limit: ${limit:-none})"
   else
-    bad "$SCHEME upgrade $1 (Host $NAME) -> $status '$got' rate limit '${limit:-}' (wanted '$want')"
+    bad "$SCHEME upgrade $1 (Host $NAME) -> $status '$got' rate limit '${limit:-}' (wanted 101 '$want')"
   fi
 }
 
@@ -1145,6 +1154,101 @@ onion_face() {
   refused GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383"
 }
 
+tls_handshake() {
+  tls_name="$1"
+  tls_port="$2"
+  tls_ca="$3"
+  shift 3
+  openssl s_client \
+    -connect "$GATEWAY_ADDRESS:$tls_port" \
+    -servername "$tls_name" \
+    -CAfile "$tls_ca" \
+    -verify_hostname "$tls_name" \
+    -verify_return_error \
+    "$@" </dev/null 2>&1
+}
+
+negotiated_group() {
+  awk '
+    { gsub(/\r/, "") }
+    /^Negotiated TLS1\.3 group:[ \t]*/ {
+      sub(/^Negotiated TLS1\.3 group:[ \t]*/, "")
+      gsub(/[ \t]/, "")
+      group = $0
+    }
+    /^(Peer|Server) Temp Key:[ \t]*/ && temp == "" {
+      line = $0
+      sub(/^(Peer|Server) Temp Key:[ \t]*/, "", line)
+      n = split(line, parts, /,[ \t]*/)
+      if (parts[1] == "ECDH" && n >= 2) {
+        temp = parts[2]
+      } else {
+        temp = parts[1]
+      }
+      gsub(/[ \t]/, "", temp)
+    }
+    END {
+      if (group != "") print group
+      else if (temp != "") print temp
+    }
+  '
+}
+
+negotiated_protocol() {
+  sed -n 's/^New, \(TLSv[0-9.]*\),.*/\1/p' | head -n 1 | tr -d '\r '
+}
+
+tls_group_matches() {
+  case "$1,$2" in
+    X25519MLKEM768,X25519MLKEM768 | X25519,X25519) return 0 ;;
+    P-256,secp256r1 | P-256,prime256v1 | P-256,P-256) return 0 ;;
+  esac
+  return 1
+}
+
+tls_identity_pqc() {
+  identity="$1"
+  name="$2"
+  port="$3"
+  ca="$4"
+
+  for offered in X25519MLKEM768:X25519:P-256 X25519MLKEM768 X25519 P-256; do
+    output="$(tls_handshake "$name" "$port" "$ca" -tls1_3 -groups "$offered")"
+    expected="${offered%%:*}"
+    group="$(printf '%s\n' "$output" | negotiated_group)"
+    protocol="$(printf '%s\n' "$output" | negotiated_protocol)"
+    if printf '%s\n' "$output" | grep -qF 'Verify return code: 0 (ok)' \
+      && [ "$protocol" = TLSv1.3 ] \
+      && tls_group_matches "$expected" "$group"; then
+      ok "TLS 1.3 to $identity ($name:$port) offering $offered -> $group, verified"
+    else
+      bad "TLS 1.3 to $identity ($name:$port) offering $offered -> protocol '$protocol' group '$group' (wanted $expected): $(printf '%s\n' "$output" | tail -n 3 | tr '\n' ' ')"
+    fi
+  done
+
+  output="$(tls_handshake "$name" "$port" "$ca" -tls1_2)"
+  protocol="$(printf '%s\n' "$output" | negotiated_protocol)"
+  if printf '%s\n' "$output" | grep -qF 'Verify return code: 0 (ok)' && [ "$protocol" = TLSv1.2 ]; then
+    ok "TLS 1.2 to $identity ($name:$port) still negotiates, verified"
+  else
+    bad "TLS 1.2 to $identity ($name:$port) -> protocol '$protocol': $(printf '%s\n' "$output" | tail -n 3 | tr '\n' ' ')"
+  fi
+
+  output="$(tls_handshake "$name" "$port" "$ca" -tls1_1 -cipher 'ALL:@SECLEVEL=0')"
+  if printf '%s\n' "$output" | grep -qiE 'alert protocol version|alert handshake failure|wrong version number' \
+    && printf '%s\n' "$output" | grep -qF 'New, (NONE), Cipher is (NONE)'; then
+    ok "TLS 1.1 to $identity ($name:$port) is refused by the server"
+  else
+    bad "TLS 1.1 to $identity ($name:$port) was not refused by the server: $(printf '%s\n' "$output" | tail -n 3 | tr '\n' ' ')"
+  fi
+}
+
+tls_pqc() {
+  tls_identity_pqc "the public API" "$API_HOST" 8443 /work/tls.pem
+  tls_identity_pqc "the backoffice host" "$BACKOFFICE_NAME" 8443 /work/backoffice-ca.pem
+  tls_identity_pqc "the onion address" "$ONION_NAME" 8444 /work/onion-ca.pem
+}
+
 envoy_metric_value() {
   local metric="$1"
   local prefix="$2"
@@ -1222,6 +1326,7 @@ case "$GROUP" in
   plaintext) plaintext_twins ;;
   onion) onion_face ;;
   metrics-tls) metrics_after tls ;;
+  tls-pqc) tls_pqc ;;
   metrics-plaintext) metrics_after plaintext ;;
   *) echo "unknown group $GROUP"; exit 2 ;;
 esac

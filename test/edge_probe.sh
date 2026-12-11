@@ -348,6 +348,9 @@ for side in staff outside; do
   probe "$side" misdirected 25
 done
 
+echo "── post-quantum hybrid TLS"
+probe staff tls-pqc 21
+
 echo "── TLS, from the internal network (outside the staff range)"
 probe internal admin 21
 probe internal misdirected 25
