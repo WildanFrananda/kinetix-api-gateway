@@ -72,6 +72,7 @@ all: Dynamic = new Dynamic {
   cluster("payment_service", "kinetix-payment-service", 8003)
   cluster("notary_service", "kinetix-notary-service", 8010)
   cluster("seal_service", "kinetix-seal-service", 8012)
+  cluster("quantum_service", "kinetix-quantum-service", 8016)
   cluster("notification_service", "kinetix-notification-service", 8004)
   when (!Params.storageHost.isEmpty) {
     cluster("storage_service", "kinetix-object-store", 9000)

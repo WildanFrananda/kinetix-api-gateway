@@ -104,6 +104,7 @@ expected_clusters=(
   "payment_service"
   "notary_service"
   "seal_service"
+  "quantum_service"
   "notification_service"
   "storage_service"
   "order_service_canary"
