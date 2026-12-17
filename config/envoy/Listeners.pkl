@@ -373,6 +373,7 @@ onionTlsListener: Dynamic = new Dynamic {
 
 statusHttpListener: Dynamic = new Dynamic {
   name = "status_http"
+  ignore_global_conn_limit = true
   address {
     socket_address {
       address = "0.0.0.0"

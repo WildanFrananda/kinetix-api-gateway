@@ -179,6 +179,8 @@ pkl eval \
   -p backofficeTlsKeyFile="$backoffice_key" \
   -p gatewayTlsCertFile="$gateway_tls_cert" \
   -p gatewayTlsKeyFile="$gateway_tls_key" \
+  -p maxHeapMiB="${KINETIX_GATEWAY_MAX_HEAP_MIB:-}" \
+  -p maxDownstreamConnections="${KINETIX_GATEWAY_MAX_DOWNSTREAM_CONNECTIONS:-}" \
   -f yaml /etc/kinetix/envoy/envoy.pkl -o "$CONFIG"
 
 if ! openssl x509 -in "$onion_cert" -noout -checkhost "$KINETIX_BACKOFFICE_ONION_HOST" 2>/dev/null \

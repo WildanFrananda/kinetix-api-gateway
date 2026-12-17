@@ -2,6 +2,7 @@ module kinetix.gateway.envoy
 
 import "envoy/Clusters.pkl"
 import "envoy/Listeners.pkl"
+import "envoy/Overload.pkl"
 
 admin: Dynamic = new Dynamic {
   address {
@@ -11,6 +12,8 @@ admin: Dynamic = new Dynamic {
     }
   }
 }
+
+overload_manager: Dynamic = Overload.manager
 
 static_resources: Dynamic = new Dynamic {
   clusters = Clusters.all

@@ -230,6 +230,61 @@ else
   ok "Removed runtime flag check_switch_protocol_websocket_handshake is absent"
 fi
 
+echo "==> Asserting Envoy overload_manager and downstream connection limits..."
+if grep -q "^overload_manager:" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "envoy.resource_monitors.fixed_heap" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "max_heap_size_bytes: 805306368" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Overload manager fixed_heap monitor defaults to 768 MiB (805306368 bytes)"
+else
+  bad "Overload manager fixed_heap monitor is missing or misconfigured"
+fi
+
+if grep -q "envoy.resource_monitors.global_downstream_max_connections" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "max_active_downstream_connections: 8000" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Global downstream max connections monitor defaults to 8000"
+else
+  bad "Global downstream max connections monitor is missing or misconfigured"
+fi
+
+for action in shrink_heap disable_http_keepalive stop_accepting_requests stop_accepting_connections; do
+  if grep -q "envoy.overload_actions.$action" "$TMP_DIR/envoy-full.yaml"; then
+    ok "Overload action 'envoy.overload_actions.$action' is configured"
+  else
+    bad "Overload action 'envoy.overload_actions.$action' is missing"
+  fi
+done
+
+if grep -A 3 "name: status_http" "$TMP_DIR/envoy-full.yaml" | grep -q "ignore_global_conn_limit: true"; then
+  ok "Status listener ignores global connection limit so health/metrics survive overload"
+else
+  bad "Status listener does not set ignore_global_conn_limit: true"
+fi
+
+"$PKL_BIN" eval \
+  -p identityJwtPublicKey="$(cat "$TMP_DIR/jwt-public.pem")" \
+  -p jwtIssuer="https://identity.ci.invalid" \
+  -p corsOrigins="" \
+  -p staffRanges="10.8.0.0/24" \
+  -p publicApiHost="$API_HOST" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p backofficeOnionTlsCertFile="$TMP_DIR/onion.pem" \
+  -p backofficeOnionTlsKeyFile="$TMP_DIR/onion.key" \
+  -p backofficeTlsCertFile="$TMP_DIR/backoffice.pem" \
+  -p backofficeTlsKeyFile="$TMP_DIR/backoffice.key" \
+  -p maxHeapMiB="512" \
+  -p maxDownstreamConnections="4000" \
+  -f yaml \
+  -o "$TMP_DIR/envoy-custom-overload.yaml" \
+  "$HERE/config/envoy.pkl"
+if grep -q "max_heap_size_bytes: 536870912" "$TMP_DIR/envoy-custom-overload.yaml" \
+  && grep -q "max_active_downstream_connections: 4000" "$TMP_DIR/envoy-custom-overload.yaml"; then
+  ok "Custom maxHeapMiB and maxDownstreamConnections overrides render accurately"
+else
+  bad "Custom overload_manager overrides did not render expected values"
+fi
+
 echo "==> Validating configuration with Envoy v1.40.2..."
 chmod -R a+rX "$TMP_DIR"
 if command -v envoy >/dev/null 2>&1; then
@@ -299,6 +354,34 @@ refuses "invalid canary host" \
   -p sellerHost="$SELLER_HOST" \
   -p backofficeOnionHost="$ONION_HOST" \
   -p orderCanaryHost="http://kinetix-order-canary"
+
+refuses "maxHeapMiB below minimum (32 MiB)" \
+  -p staffRanges="10.8.0.0/24" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p maxHeapMiB="32"
+
+refuses "non-numeric maxHeapMiB" \
+  -p staffRanges="10.8.0.0/24" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p maxHeapMiB="768m"
+
+refuses "maxDownstreamConnections below minimum (50)" \
+  -p staffRanges="10.8.0.0/24" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p maxDownstreamConnections="50"
+
+refuses "non-numeric maxDownstreamConnections" \
+  -p staffRanges="10.8.0.0/24" \
+  -p backofficeHost="$BACKOFFICE_HOST" \
+  -p sellerHost="$SELLER_HOST" \
+  -p backofficeOnionHost="$ONION_HOST" \
+  -p maxDownstreamConnections="unlimited"
 
 echo ""
 echo "Summary: $pass passed, $fail failed."

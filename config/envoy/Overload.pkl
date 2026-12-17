@@ -1,0 +1,71 @@
+module kinetix.gateway.envoy.Overload
+
+import "Params.pkl"
+
+manager: Dynamic = new Dynamic {
+  refresh_interval {
+    nanos = 250000000
+  }
+  resource_monitors {
+    new Dynamic {
+      name = "envoy.resource_monitors.fixed_heap"
+      typed_config {
+        ["@type"] = "type.googleapis.com/envoy.extensions.resource_monitors.fixed_heap.v3.FixedHeapConfig"
+        max_heap_size_bytes = Params.maxHeapSizeBytes
+      }
+    }
+    new Dynamic {
+      name = "envoy.resource_monitors.global_downstream_max_connections"
+      typed_config {
+        ["@type"] = "type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig"
+        max_active_downstream_connections = Params.maxDownstreamConnections
+      }
+    }
+  }
+  actions {
+    new Dynamic {
+      name = "envoy.overload_actions.shrink_heap"
+      triggers {
+        new Dynamic {
+          name = "envoy.resource_monitors.fixed_heap"
+          threshold {
+            value = 0.75
+          }
+        }
+      }
+    }
+    new Dynamic {
+      name = "envoy.overload_actions.disable_http_keepalive"
+      triggers {
+        new Dynamic {
+          name = "envoy.resource_monitors.fixed_heap"
+          threshold {
+            value = 0.80
+          }
+        }
+      }
+    }
+    new Dynamic {
+      name = "envoy.overload_actions.stop_accepting_requests"
+      triggers {
+        new Dynamic {
+          name = "envoy.resource_monitors.fixed_heap"
+          threshold {
+            value = 0.85
+          }
+        }
+      }
+    }
+    new Dynamic {
+      name = "envoy.overload_actions.stop_accepting_connections"
+      triggers {
+        new Dynamic {
+          name = "envoy.resource_monitors.fixed_heap"
+          threshold {
+            value = 0.90
+          }
+        }
+      }
+    }
+  }
+}
