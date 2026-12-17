@@ -285,6 +285,61 @@ else
   bad "Custom overload_manager overrides did not render expected values"
 fi
 
+echo "==> Asserting per-cluster circuit breakers and connect timeouts..."
+cluster_count="${#expected_clusters[@]}"
+breaker_count="$(grep -c '^[[:space:]]*circuit_breakers:' "$TMP_DIR/envoy-full.yaml" || true)"
+track_count="$(grep -c '^[[:space:]]*track_remaining: true' "$TMP_DIR/envoy-full.yaml" || true)"
+if [ "$breaker_count" -eq "$cluster_count" ] && [ "$track_count" -eq "$cluster_count" ]; then
+  ok "Every one of the $cluster_count clusters sets explicit circuit_breakers with track_remaining: true"
+else
+  bad "Expected $cluster_count clusters with circuit_breakers/track_remaining, found $breaker_count/$track_count"
+fi
+
+assert_cluster_breaker() {
+  local name="$1" timeout="$2" max_conn="$3" max_pend="$4" max_req="$5" max_ret="$6"
+  local block
+  block="$(awk -v c="$name" '
+    /^  clusters:$/ { in_clusters=1; next }
+    in_clusters && /^[^ ]/ { exit }
+    in_clusters && /^  - / {
+      if (buf ~ ("(^|\n)    name: " c "(\n|$)")) { print buf; exit }
+      buf = $0 "\n"
+      next
+    }
+    in_clusters { buf = buf $0 "\n" }
+    END { if (buf ~ ("(^|\n)    name: " c "(\n|$)")) print buf }
+  ' "$TMP_DIR/envoy-full.yaml")"
+  if echo "$block" | grep -A 1 "connect_timeout:" | grep -q "seconds: $timeout" \
+    && echo "$block" | grep -q "max_connections: $max_conn" \
+    && echo "$block" | grep -q "max_pending_requests: $max_pend" \
+    && echo "$block" | grep -q "max_requests: $max_req" \
+    && echo "$block" | grep -q "max_retries: $max_ret"; then
+    ok "Cluster '$name' breaker (${max_conn}/${max_pend}/${max_req}, retries=${max_ret}, connect=${timeout}s)"
+  else
+    bad "Cluster '$name' circuit_breakers or connect_timeout mismatch"
+  fi
+}
+
+assert_cluster_breaker "envoy_admin" 1 32 16 32 0
+assert_cluster_breaker "edge_service" 2 2048 512 2048 3
+assert_cluster_breaker "catalog_service" 2 128 64 128 3
+assert_cluster_breaker "review_service" 2 64 32 64 3
+assert_cluster_breaker "identity_service" 2 512 256 512 3
+assert_cluster_breaker "search_service" 2 512 256 512 3
+assert_cluster_breaker "pricing_service" 2 512 256 512 3
+assert_cluster_breaker "order_service" 2 512 256 512 3
+assert_cluster_breaker "payment_service" 2 256 128 256 3
+assert_cluster_breaker "matching_merchant_socket" 2 1024 128 1024 3
+assert_cluster_breaker "order_service_canary" 2 512 256 512 3
+assert_cluster_breaker "payment_service_canary" 2 256 128 256 3
+assert_cluster_breaker "identity_service_canary" 2 512 256 512 3
+
+if awk '/connect_timeout:/ { getline; if ($0 ~ /seconds: 5/) exit 1 }' "$TMP_DIR/envoy-full.yaml"; then
+  ok "No cluster uses legacy 5s connect_timeout"
+else
+  bad "Found a cluster still using 5s connect_timeout"
+fi
+
 echo "==> Validating configuration with Envoy v1.40.2..."
 chmod -R a+rX "$TMP_DIR"
 if command -v envoy >/dev/null 2>&1; then
