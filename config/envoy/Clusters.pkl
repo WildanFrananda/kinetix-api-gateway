@@ -2,16 +2,80 @@ module kinetix.gateway.envoy.Clusters
 
 import "Params.pkl"
 
-function cluster(name: String, host: String, port: Int): Dynamic =
+local class Breaker {
+  maxConnections: Int(isPositive)
+  maxPendingRequests: Int(isPositive)
+  maxRequests: Int(isPositive)
+  maxRetries: Int(this >= 0) = 3
+  connectTimeoutSec: Int(isPositive) = 2
+}
+
+local adminBreaker = new Breaker {
+  maxConnections = 32
+  maxPendingRequests = 16
+  maxRequests = 32
+  maxRetries = 0
+  connectTimeoutSec = 1
+}
+
+local edgeBreaker = new Breaker {
+  maxConnections = 2048
+  maxPendingRequests = 512
+  maxRequests = 2048
+}
+
+local socketBreaker = new Breaker {
+  maxConnections = 1024
+  maxPendingRequests = 128
+  maxRequests = 1024
+}
+
+local highThroughputBreaker = new Breaker {
+  maxConnections = 512
+  maxPendingRequests = 256
+  maxRequests = 512
+}
+
+local standardBreaker = new Breaker {
+  maxConnections = 256
+  maxPendingRequests = 128
+  maxRequests = 256
+}
+
+local workerPoolBreaker = new Breaker {
+  maxConnections = 128
+  maxPendingRequests = 64
+  maxRequests = 128
+}
+
+local strictWorkerBreaker = new Breaker {
+  maxConnections = 64
+  maxPendingRequests = 32
+  maxRequests = 64
+}
+
+function cluster(name: String, host: String, port: Int, breaker: Breaker): Dynamic =
   let (clusterName = name)
     new Dynamic {
       ["name"] = clusterName
       connect_timeout {
-        seconds = 5
+        seconds = breaker.connectTimeoutSec
       }
       type = "STRICT_DNS"
       dns_lookup_family = "V4_ONLY"
       lb_policy = "ROUND_ROBIN"
+      circuit_breakers {
+        thresholds {
+          new Dynamic {
+            priority = "DEFAULT"
+            max_connections = breaker.maxConnections
+            max_pending_requests = breaker.maxPendingRequests
+            max_requests = breaker.maxRequests
+            max_retries = breaker.maxRetries
+            track_remaining = true
+          }
+        }
+      }
       load_assignment {
         cluster_name = clusterName
         endpoints {
@@ -34,12 +98,12 @@ function cluster(name: String, host: String, port: Int): Dynamic =
       }
     }
 
-function staticCluster(name: String, host: String, port: Int): Dynamic = (cluster(name, host, port)) {
+function staticCluster(name: String, host: String, port: Int, breaker: Breaker): Dynamic = (cluster(name, host, port, breaker)) {
   type = "STATIC"
   dns_lookup_family = null
 }
 
-function clusterWithTimeout(name: String, host: String, port: Int, idleTimeoutSec: Int): Dynamic = (cluster(name, host, port)) {
+function clusterWithTimeout(name: String, host: String, port: Int, idleTimeoutSec: Int, breaker: Breaker): Dynamic = (cluster(name, host, port, breaker)) {
   typed_extension_protocol_options {
     ["envoy.extensions.upstreams.http.v3.HttpProtocolOptions"] {
       ["@type"] = "type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions"
@@ -56,46 +120,49 @@ function clusterWithTimeout(name: String, host: String, port: Int, idleTimeoutSe
 }
 
 all: Dynamic = new Dynamic {
-  staticCluster("envoy_admin", "127.0.0.1", 9901)
-  clusterWithTimeout("edge_service", "kinetix-edge-service", 8080, Params.idleSocketTimeout)
-  cluster("backoffice_app", "kinetix-backoffice", 8080)
-  cluster("identity_service", "kinetix-identity-service", 5000)
-  cluster("catalog_service", "kinetix-catalog-service", 8000)
-  cluster("search_service", "kinetix-search-service", 8088)
-  cluster("warehouse_service", "kinetix-warehouse-service", 3000)
-  cluster("matching_service", "kinetix-matching-service", 4000)
-  clusterWithTimeout("matching_merchant_socket", "kinetix-matching-service", 4000, Params.idleSocketTimeout)
-  clusterWithTimeout("matching_events_socket", "kinetix-matching-service", 4000, Params.idleSocketTimeout)
-  cluster("pricing_service", "kinetix-pricing-service", 6000)
-  cluster("order_service", "kinetix-order-service", 8001)
-  cluster("review_service", "kinetix-review-service", 8002)
-  cluster("payment_service", "kinetix-payment-service", 8003)
-  cluster("notary_service", "kinetix-notary-service", 8010)
-  cluster("seal_service", "kinetix-seal-service", 8012)
-  cluster("quantum_service", "kinetix-quantum-service", 8016)
-  cluster("notification_service", "kinetix-notification-service", 8004)
+  staticCluster("envoy_admin", "127.0.0.1", 9901, adminBreaker)
+  clusterWithTimeout("edge_service", "kinetix-edge-service", 8080, Params.idleSocketTimeout, edgeBreaker)
+  cluster("backoffice_app", "kinetix-backoffice", 8080, standardBreaker)
+  cluster("identity_service", "kinetix-identity-service", 5000, highThroughputBreaker)
+  cluster("catalog_service", "kinetix-catalog-service", 8000, workerPoolBreaker)
+  cluster("search_service", "kinetix-search-service", 8088, highThroughputBreaker)
+  cluster("warehouse_service", "kinetix-warehouse-service", 3000, workerPoolBreaker)
+  cluster("matching_service", "kinetix-matching-service", 4000, standardBreaker)
+  clusterWithTimeout("matching_merchant_socket", "kinetix-matching-service", 4000, Params.idleSocketTimeout, socketBreaker)
+  clusterWithTimeout("matching_events_socket", "kinetix-matching-service", 4000, Params.idleSocketTimeout, socketBreaker)
+  cluster("pricing_service", "kinetix-pricing-service", 6000, highThroughputBreaker)
+  cluster("order_service", "kinetix-order-service", 8001, highThroughputBreaker)
+  cluster("review_service", "kinetix-review-service", 8002, strictWorkerBreaker)
+  cluster("payment_service", "kinetix-payment-service", 8003, standardBreaker)
+  cluster("notary_service", "kinetix-notary-service", 8010, workerPoolBreaker)
+  cluster("seal_service", "kinetix-seal-service", 8012, workerPoolBreaker)
+  cluster("quantum_service", "kinetix-quantum-service", 8016, strictWorkerBreaker)
+  cluster("notification_service", "kinetix-notification-service", 8004, workerPoolBreaker)
   when (!Params.storageHost.isEmpty) {
-    cluster("storage_service", "kinetix-object-store", 9000)
+    cluster("storage_service", "kinetix-object-store", 9000, standardBreaker)
   }
   when (!Params.orderCanaryHost.isEmpty) {
     cluster(
       "order_service_canary",
       Params.canaryHostOf(Params.orderCanaryHost),
-      Params.canaryPortOf(Params.orderCanaryHost, 8001)
+      Params.canaryPortOf(Params.orderCanaryHost, 8001),
+      highThroughputBreaker
     )
   }
   when (!Params.paymentCanaryHost.isEmpty) {
     cluster(
       "payment_service_canary",
       Params.canaryHostOf(Params.paymentCanaryHost),
-      Params.canaryPortOf(Params.paymentCanaryHost, 8003)
+      Params.canaryPortOf(Params.paymentCanaryHost, 8003),
+      standardBreaker
     )
   }
   when (!Params.identityCanaryHost.isEmpty) {
     cluster(
       "identity_service_canary",
       Params.canaryHostOf(Params.identityCanaryHost),
-      Params.canaryPortOf(Params.identityCanaryHost, 5000)
+      Params.canaryPortOf(Params.identityCanaryHost, 5000),
+      highThroughputBreaker
     )
   }
 }

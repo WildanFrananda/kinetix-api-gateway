@@ -28,6 +28,20 @@ and differ only in these values, all required unless marked:
 | `KINETIX_GATEWAY_MAX_HEAP_MIB` (optional, default `768`) | `maxHeapMiB` | Envoy `overload_manager` `fixed_heap` ceiling in MiB (`>= 64`); triggers progressive shedding (`shrink_heap` 75%, `disable_http_keepalive` 80%, `stop_accepting_requests` 85%, `stop_accepting_connections` 90%) before kernel OOM |
 | `KINETIX_GATEWAY_MAX_DOWNSTREAM_CONNECTIONS` (optional, default `8000`) | `maxDownstreamConnections` | Envoy `global_downstream_max_connections` cap (`>= 100`); `status_http` sets `ignore_global_conn_limit = true` so `/ready` and `/metrics` survive connection floods |
 
+## Upstream circuit breakers and connect timeouts
+
+Every cluster in `config/envoy/Clusters.pkl` defines explicit `DEFAULT`-priority `circuit_breakers` with `track_remaining = true` (replacing Envoy's uniform 1024 default) and tight intra-cluster `connect_timeout` (`1s` on `envoy_admin`, `2s` on all service clusters) so upstream spikes shed immediately with `503 UO` instead of accumulating pending connections in Envoy heap:
+
+| Tier | Clusters | `max_connections` / `max_pending_requests` / `max_requests` / `max_retries` |
+| :--- | :--- | :--- |
+| Edge fan-in | `edge_service` | `2048 / 512 / 2048 / 3` |
+| Realtime sockets | `matching_merchant_socket`, `matching_events_socket` | `1024 / 128 / 1024 / 3` |
+| High-throughput async | `identity_service`, `search_service`, `pricing_service`, `order_service` (+ canaries) | `512 / 256 / 512 / 3` |
+| Standard HTTP / storage | `payment_service` (+ canary), `matching_service`, `backoffice_app`, `storage_service` | `256 / 128 / 256 / 3` |
+| Worker-pool services | `catalog_service`, `warehouse_service`, `notification_service`, `notary_service`, `seal_service` | `128 / 64 / 128 / 3` |
+| Strict worker-pool services | `review_service`, `quantum_service` | `64 / 32 / 64 / 3` |
+| Local admin | `envoy_admin` (`127.0.0.1:9901`, `connect_timeout: 1s`) | `32 / 16 / 32 / 0` |
+
 There is no default staff range anywhere: the entrypoint refuses to start without one, `pkl eval` fails without
 the property, and the Dockerfile's build step and CI both assert that a render without it fails. The Pkl type
 refuses an empty list, anything that does not look like an IPv4 or IPv6 address or CIDR, and every `/0`, so a
