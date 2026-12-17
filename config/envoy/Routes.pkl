@@ -327,6 +327,8 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
   publicRoute(isPublic, prefixMatch("/api/v1/seal/predicates"), toCluster("seal_service"))
   staffJwtRoute(isPublic, prefixMatch("/api/v1/seal/cases"), toCluster("seal_service"))
 
+  staffJwtRoute(isPublic, prefixMatch("/api/v1/quantum"), toCluster("quantum_service"))
+
   jwtRoute(isPublic, prefixMatch("/api/v1/notifications/devices"), toCluster("notification_service"))
 
   unmatchedRoute

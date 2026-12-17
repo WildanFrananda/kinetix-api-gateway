@@ -465,6 +465,11 @@ POST /api/v1/seal/predicates token 8012 /api/v1/seal/predicates
 DELETE /api/v1/seal/predicates/0b0e7f6e-1b7a-4c5e-9c1e-1f2a3b4c5d6e token 8012 /api/v1/seal/predicates/0b0e7f6e-1b7a-4c5e-9c1e-1f2a3b4c5d6e
 GET /api/v1/seal/cases token 8012 /api/v1/seal/cases
 GET /api/v1/seal/cases/0b0e7f6e-1b7a-4c5e-9c1e-1f2a3b4c5d6e token 8012 /api/v1/seal/cases/0b0e7f6e-1b7a-4c5e-9c1e-1f2a3b4c5d6e
+GET /api/v1/quantum/budget token 8016 /api/v1/quantum/budget
+GET /api/v1/quantum/backends/health token 8016 /api/v1/quantum/backends/health
+GET /api/v1/quantum/jobs token 8016 /api/v1/quantum/jobs
+POST /api/v1/quantum/jobs/quote token 8016 /api/v1/quantum/jobs/quote
+POST /api/v1/quantum/jobs token 8016 /api/v1/quantum/jobs
 ROUTES
 }
 

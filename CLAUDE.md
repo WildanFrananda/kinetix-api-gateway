@@ -25,6 +25,8 @@ and differ only in these values, all required unless marked:
 | `KINETIX_BACKOFFICE_ONION_TLS_KEY_B64` | `backofficeOnionTlsKeyFile` | its private key, base64 PEM (PKCS#8) |
 | `KINETIX_SELLER_HOST` | `sellerHost` | the seller web app's host, the same way |
 | `KINETIX_STORAGE_HOST` (optional) | `storageHost` | the object store's host; empty renders no storage route |
+| `KINETIX_GATEWAY_MAX_HEAP_MIB` (optional, default `768`) | `maxHeapMiB` | Envoy `overload_manager` `fixed_heap` ceiling in MiB (`>= 64`); triggers progressive shedding (`shrink_heap` 75%, `disable_http_keepalive` 80%, `stop_accepting_requests` 85%, `stop_accepting_connections` 90%) before kernel OOM |
+| `KINETIX_GATEWAY_MAX_DOWNSTREAM_CONNECTIONS` (optional, default `8000`) | `maxDownstreamConnections` | Envoy `global_downstream_max_connections` cap (`>= 100`); `status_http` sets `ignore_global_conn_limit = true` so `/ready` and `/metrics` survive connection floods |
 
 There is no default staff range anywhere: the entrypoint refuses to start without one, `pkl eval` fails without
 the property, and the Dockerfile's build step and CI both assert that a render without it fails. The Pkl type

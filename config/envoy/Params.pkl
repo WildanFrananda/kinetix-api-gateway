@@ -82,6 +82,20 @@ onionTlsPort: Int = 8444
 publicTlsPort: Int = 8443
 idleSocketTimeout: Int = 90
 
+local maxHeapMiBProp: String = (read?("prop:maxHeapMiB") ?? "").trim()
+maxHeapMiB: Int(this >= 64) =
+  if (maxHeapMiBProp.isEmpty) 768
+  else if (maxHeapMiBProp.matches(Regex(#"[1-9][0-9]*"#))) maxHeapMiBProp.toInt()
+  else throw("maxHeapMiB must be a positive integer in MiB (>= 64)")
+
+maxHeapSizeBytes: Int = maxHeapMiB * 1048576
+
+local maxDownstreamConnectionsProp: String = (read?("prop:maxDownstreamConnections") ?? "").trim()
+maxDownstreamConnections: Int(this >= 100) =
+  if (maxDownstreamConnectionsProp.isEmpty) 8000
+  else if (maxDownstreamConnectionsProp.matches(Regex(#"[1-9][0-9]*"#))) maxDownstreamConnectionsProp.toInt()
+  else throw("maxDownstreamConnections must be a positive integer (>= 100)")
+
 local hostNames: List<String> = List(
   publicApiHost,
   storageHost,
