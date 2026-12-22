@@ -138,6 +138,7 @@ all: Dynamic = new Dynamic {
   cluster("seal_service", "kinetix-seal-service", 8012, workerPoolBreaker)
   cluster("quantum_service", "kinetix-quantum-service", 8016, strictWorkerBreaker)
   cluster("notification_service", "kinetix-notification-service", 8004, workerPoolBreaker)
+  cluster("communication_service", "kinetix-communication-service", 8087, workerPoolBreaker)
   when (!Params.storageHost.isEmpty) {
     cluster("storage_service", "kinetix-object-store", 9000, standardBreaker)
   }

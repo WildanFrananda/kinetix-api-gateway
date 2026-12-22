@@ -331,6 +331,9 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
 
   jwtRoute(isPublic, prefixMatch("/api/v1/notifications/devices"), toCluster("notification_service"))
 
+  jwtRoute(isPublic, pathMethodMatch("/api/v1/conversations", "POST"), toCluster("communication_service"))
+  jwtRoute(isPublic, prefixMethodMatch("/api/v1/conversations", "GET"), toCluster("communication_service"))
+
   unmatchedRoute
 }
 
