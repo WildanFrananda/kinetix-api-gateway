@@ -106,6 +106,7 @@ expected_clusters=(
   "seal_service"
   "quantum_service"
   "notification_service"
+  "communication_service"
   "storage_service"
   "order_service_canary"
   "payment_service_canary"
@@ -194,6 +195,12 @@ if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
   ok "WebSocket upgrade configs are present"
 else
   bad "WebSocket upgrade configs are missing"
+fi
+
+if grep -q "cluster: communication_service" "$TMP_DIR/envoy-full.yaml" && grep -q "/api/v1/conversations" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Communication query routes (/api/v1/conversations -> communication_service) are present"
+else
+  bad "Communication query routes are missing"
 fi
 
 echo "==> Asserting post-quantum hybrid TLS parameters..."
@@ -329,6 +336,7 @@ assert_cluster_breaker "search_service" 2 512 256 512 3
 assert_cluster_breaker "pricing_service" 2 512 256 512 3
 assert_cluster_breaker "order_service" 2 512 256 512 3
 assert_cluster_breaker "payment_service" 2 256 128 256 3
+assert_cluster_breaker "communication_service" 2 128 64 128 3
 assert_cluster_breaker "matching_merchant_socket" 2 1024 128 1024 3
 assert_cluster_breaker "order_service_canary" 2 512 256 512 3
 assert_cluster_breaker "payment_service_canary" 2 256 128 256 3
