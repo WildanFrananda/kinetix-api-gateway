@@ -333,6 +333,8 @@ function sharedApiRoutes(isPublic: Boolean): Dynamic = new Dynamic {
 
   jwtRoute(isPublic, pathMethodMatch("/api/v1/conversations", "POST"), toCluster("communication_service"))
   jwtRoute(isPublic, prefixMethodMatch("/api/v1/conversations", "GET"), toCluster("communication_service"))
+  jwtRoute(isPublic, pathMethodMatch("/api/v1/calls/ice-servers", "POST"), toCluster("communication_service"))
+  jwtRoute(isPublic, prefixMethodMatch("/api/v1/calls/", "GET"), toCluster("communication_service"))
 
   unmatchedRoute
 }

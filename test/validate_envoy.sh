@@ -197,10 +197,13 @@ else
   bad "WebSocket upgrade configs are missing"
 fi
 
-if grep -q "cluster: communication_service" "$TMP_DIR/envoy-full.yaml" && grep -q "/api/v1/conversations" "$TMP_DIR/envoy-full.yaml"; then
-  ok "Communication query routes (/api/v1/conversations -> communication_service) are present"
+if grep -q "cluster: communication_service" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "/api/v1/conversations" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "/api/v1/calls/ice-servers" "$TMP_DIR/envoy-full.yaml" \
+  && grep -q "/api/v1/calls/" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Communication chat and voice-call routes (/api/v1/conversations, /api/v1/calls/* -> communication_service) are present"
 else
-  bad "Communication query routes are missing"
+  bad "Communication chat or voice-call routes are missing"
 fi
 
 echo "==> Asserting post-quantum hybrid TLS parameters..."
