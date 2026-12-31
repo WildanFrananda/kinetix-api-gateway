@@ -15,6 +15,7 @@ MANIFEST=/work/app/tiles/basemap.json
 TILE_LIMIT=1200
 ASSET_LIMIT=1200
 BACKOFFICE_BFF_LIMIT=600
+SELLER_BFF_LIMIT=600
 TILE_HOST=""
 pass=0
 fail=0
@@ -201,12 +202,18 @@ reaches_app() {
   method="$1"
   path="$2"
   want_path="$(printf '%s' "$path" | sed -e 's#/[^/]*/\.\./#/#' -e 's#/[^/]*/%2e%2e/#/#')"
+  expected_host="kinetix-backoffice:8080"
+  expected_label="backoffice"
+  if [ "$NAME" = "$SELLER_NAME" ]; then
+    expected_host="kinetix-seller-web:8080"
+    expected_label="seller"
+  fi
   call "$@"
   got="$(jq -r '"\(.request.port) \(.request.headers.host) \(.request.path)"' /tmp/body 2>/dev/null)"
-  if [ "$status" = 200 ] && [ "$got" = "8080 kinetix-backoffice:8080 $want_path" ]; then
-    ok "$NAME $method $path -> the backoffice app at $want_path"
+  if [ "$status" = 200 ] && [ "$got" = "8080 $expected_host $want_path" ]; then
+    ok "$NAME $method $path -> the $expected_label app at $want_path"
   else
-    bad "$NAME $method $path -> $status $(head -c 200 /tmp/body) (wanted the backoffice app at $want_path)"
+    bad "$NAME $method $path -> $status $(head -c 200 /tmp/body) (wanted the $expected_label app at $want_path)"
   fi
 }
 
@@ -214,7 +221,7 @@ outside_bff() {
   host_app="$1"
   shift
   if [ "$host_app" = "$SELLER_NAME" ]; then
-    unrouted "$@"
+    reaches_app "$@"
   elif [ "$SIDE" = staff ]; then
     reaches_app "$@"
   else
@@ -232,6 +239,8 @@ reaches_edge() {
   want_limit=100
   if [ "$NAME" = "$BACKOFFICE_NAME" ]; then
     want_limit="$BACKOFFICE_BFF_LIMIT"
+  elif [ "$NAME" = "$SELLER_NAME" ]; then
+    want_limit="$SELLER_BFF_LIMIT"
   fi
   if [ "$status" = 200 ] \
     && [ "$got" = "$want" ] \
@@ -858,7 +867,14 @@ browser_apps() {
     if [ "$app" = "$BACKOFFICE_NAME" ]; then
       serves_tiles
     else
-      unrouted GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383"
+      static_asset_limit /assets/index.js
+      app_route_not_tiles /
+      call GET /tiles/basemap.pmtiles none -H "Range: bytes=0-16383"
+      if [ "$(header x-echo-host)" = "kinetix-seller-web:8080" ] && [ "$(header x-ratelimit-limit-minute)" = 100 ]; then
+        ok "$app /tiles/basemap.pmtiles -> seller app with app limit 100, never backoffice tiles"
+      else
+        bad "$app /tiles/basemap.pmtiles -> $status host '$(header x-echo-host)' limit '$(header x-ratelimit-limit-minute)' (wanted seller app with limit 100)"
+      fi
     fi
   done
 }

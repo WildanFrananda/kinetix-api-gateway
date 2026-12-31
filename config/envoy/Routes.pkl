@@ -118,19 +118,6 @@ unmatchedRoute: Dynamic = new Dynamic {
   }
 }
 
-sellerUnroutedRoute: Dynamic = new Dynamic {
-  match { prefix = "/" }
-  direct_response {
-    status = 404
-    body { inline_string = "{\"message\":\"Not found\"}" }
-  }
-  response_headers_to_add {
-    new Dynamic {
-      header { key = "content-type"; value = "application/json" }
-    }
-  }
-}
-
 function apiFilterConfig(isPublic: Boolean, withJwt: Boolean, withStaff: Boolean, rateLimit: Dynamic): Dynamic =
   new Dynamic {
     when (withJwt) {
@@ -411,9 +398,30 @@ sellerVhost: Dynamic = new Dynamic {
         cluster = "edge_service"
         timeout { seconds = Params.idleSocketTimeout }
       }
-      typed_per_filter_config { ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute }
+      typed_per_filter_config {
+        ["envoy.filters.http.local_ratelimit"] = Filters.sellerBffRateLimitPerRoute
+      }
     }
-    sellerUnroutedRoute
+    new Dynamic {
+      match { prefix = "/assets/" }
+      route {
+        cluster = "seller_app"
+        host_rewrite_literal = "kinetix-seller-web:8080"
+      }
+      typed_per_filter_config {
+        ["envoy.filters.http.local_ratelimit"] = Filters.staticAssetRateLimitPerRoute
+      }
+    }
+    new Dynamic {
+      match { prefix = "/" }
+      route {
+        cluster = "seller_app"
+        host_rewrite_literal = "kinetix-seller-web:8080"
+      }
+      typed_per_filter_config {
+        ["envoy.filters.http.local_ratelimit"] = Filters.defaultRateLimitPerRoute
+      }
+    }
   }
 }
 

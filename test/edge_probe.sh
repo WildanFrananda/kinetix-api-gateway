@@ -34,6 +34,7 @@ UPSTREAMS=(
   kinetix-object-store
   kinetix-edge-service
   kinetix-backoffice
+  kinetix-seller-web
   kinetix-order-canary
   kinetix-payment-canary
   kinetix-identity-canary

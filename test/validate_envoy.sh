@@ -91,6 +91,7 @@ expected_clusters=(
   "envoy_admin"
   "edge_service"
   "backoffice_app"
+  "seller_app"
   "identity_service"
   "catalog_service"
   "search_service"
@@ -189,6 +190,12 @@ if grep -q "prefix: /assets/" "$TMP_DIR/envoy-full.yaml" && grep -q "prefix: /ma
   ok "Backoffice static asset routes (/assets/ and /map/) are present"
 else
   bad "Backoffice static asset routes (/assets/ or /map/) are missing"
+fi
+
+if grep -q "cluster: seller_app" "$TMP_DIR/envoy-full.yaml" && grep -q "host_rewrite_literal: kinetix-seller-web:8080" "$TMP_DIR/envoy-full.yaml"; then
+  ok "Seller app routes (/assets/ and / -> seller_app) are present"
+else
+  bad "Seller app routes (/assets/ or / -> seller_app) are missing"
 fi
 
 if grep -q "upgrade_type: websocket" "$TMP_DIR/envoy-full.yaml"; then
@@ -332,6 +339,7 @@ assert_cluster_breaker() {
 
 assert_cluster_breaker "envoy_admin" 1 32 16 32 0
 assert_cluster_breaker "edge_service" 2 2048 512 2048 3
+assert_cluster_breaker "seller_app" 2 256 128 256 3
 assert_cluster_breaker "catalog_service" 2 128 64 128 3
 assert_cluster_breaker "review_service" 2 64 32 64 3
 assert_cluster_breaker "identity_service" 2 512 256 512 3

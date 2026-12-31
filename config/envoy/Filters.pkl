@@ -87,6 +87,7 @@ function rateLimitPerRoute(minuteRate: Int): Dynamic = new Dynamic {
 defaultRateLimitPerRoute: Dynamic = rateLimitPerRoute(100)
 midtransRateLimitPerRoute: Dynamic = rateLimitPerRoute(600)
 backofficeBffRateLimitPerRoute: Dynamic = rateLimitPerRoute(600)
+sellerBffRateLimitPerRoute: Dynamic = rateLimitPerRoute(600)
 mapTileRateLimitPerRoute: Dynamic = rateLimitPerRoute(1200)
 staticAssetRateLimitPerRoute: Dynamic = rateLimitPerRoute(1200)
 sealPresentationRateLimitPerRoute: Dynamic = rateLimitPerRoute(20)
