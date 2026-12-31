@@ -123,6 +123,7 @@ all: Dynamic = new Dynamic {
   staticCluster("envoy_admin", "127.0.0.1", 9901, adminBreaker)
   clusterWithTimeout("edge_service", "kinetix-edge-service", 8080, Params.idleSocketTimeout, edgeBreaker)
   cluster("backoffice_app", "kinetix-backoffice", 8080, standardBreaker)
+  cluster("seller_app", "kinetix-seller-web", 8080, standardBreaker)
   cluster("identity_service", "kinetix-identity-service", 5000, highThroughputBreaker)
   cluster("catalog_service", "kinetix-catalog-service", 8000, workerPoolBreaker)
   cluster("search_service", "kinetix-search-service", 8088, highThroughputBreaker)

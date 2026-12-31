@@ -280,7 +280,7 @@ app_limit_answer() {
 }
 
 echo
-echo "── 6. The browser-app hosts: /bff/ to the edge, /tiles/ and the backoffice host's other paths to its app, the seller host's to a 404"
+echo "── 6. The browser-app hosts: /bff/ to the edge, /tiles/ and other paths on each host to its app"
 base_authority="${BASE#https://}"
 base_authority="${base_authority%%/*}"
 BACKOFFICE_CA_FILE="${BACKOFFICE_CA_FILE:-$HERE/../kinetix-infrastructure/pki/backoffice/ca.crt}"
@@ -332,10 +332,12 @@ for variable in KINETIX_BACKOFFICE_HOST KINETIX_SELLER_HOST; do
     else
       bad "$app/api/v1/products -> $code $body (wanted the backoffice app; is $app_name on $certificate?)"
     fi
-  elif [ "$code" = 404 ] && printf '%s' "$body" | grep -qF '"message":"Not found"'; then
-    ok "$app/api/v1/products -> 404: no API route answers on this host"
+  elif [ "$code" = 200 ]; then
+    ok "$app/api/v1/products -> the seller app's page: no API route answers on this host"
+  elif [ "$code" = 502 ] || [ "$code" = 503 ] || [ "$code" = 504 ]; then
+    bad "$app/api/v1/products -> $code: kinetix-seller-web is not reachable (is it running?)"
   else
-    bad "$app/api/v1/products -> $code $body (wanted the browser-app host's 404; is $app_name on $certificate?)"
+    bad "$app/api/v1/products -> $code $body (wanted the seller app; is $app_name on $certificate?)"
   fi
   body="$("${app_curl[@]}" -s --max-time 10 "${route[@]}" -w '\n%{http_code}' "https://$app_name:$app_port/bff/session")"
   code="${body##*$'\n'}"
